@@ -17,6 +17,18 @@ local function quit_if_modal(cmd)
 	return cmd .. "; if " .. MODAL .. "; then ya emit quit; fi"
 end
 
+-- shell: the float keeps focus, so the new pane $n can't be selected while it is open;
+-- select it once the float exits, via a one-shot hook on the pane the float was opened from
+local FOCUS_NEW = [=[[ -n "$n" ] && tmux set-hook -w -t "$(tmux display -p -t "$(tmux display -p -t "$TMUX_PANE" "#{window_id}").{last}" "#{pane_id}")" "pane-exited[99]" "selectp -t $n ; set-hook -uw -t $n 'pane-exited[99]'"]=]
+
+-- like quit_if_modal, for a `cmd` that opens a pane and prints its id
+local function focus_and_quit_if_modal(cmd)
+	if cmd:match("^nvr ") then
+		return cmd
+	end
+	return "n=$(" .. cmd .. "); if " .. MODAL .. "; then " .. FOCUS_NEW .. "; ya emit quit; fi"
+end
+
 M.on_selection = function(action)
 	local h = cx.active.current.hovered
 	local is_dir = h and h.cha.is_dir
@@ -220,7 +232,7 @@ M.smart = function(action)
 			end
 		end
 		if cmd then
-			ya.emit("shell", { quit_if_modal(cmd) })
+			ya.emit("shell", { focus_and_quit_if_modal(cmd) })
 		end
 	elseif action == "vsplit" then
 		-- enter dir or edit file in vertical split
@@ -246,7 +258,7 @@ M.smart = function(action)
 			end
 		end
 		if cmd then
-			ya.emit("shell", { quit_if_modal(cmd) })
+			ya.emit("shell", { focus_and_quit_if_modal(cmd) })
 		end
 	elseif action == "cd" then
 		-- cd to current working directory
