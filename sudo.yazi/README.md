@@ -6,7 +6,7 @@ Operates on selected files across all tabs and yanked files.
 
 ## Touch ID
 
-Before asking for the password, the plugin runs `sudo -v` on its own. If sudo is set up for Touch ID (`auth sufficient pam_tid.so` in `/etc/pam.d/sudo_local`), you get the Touch ID prompt instead, and the password field only appears if you cancel it or it fails. A still-valid sudo timestamp skips both. Inside tmux, Touch ID also needs [pam_reattach](https://github.com/fabianishere/pam_reattach).
+If sudo is set up for Touch ID (`auth sufficient pam_tid.so` in `/etc/pam.d/sudo_local`), the plugin uses it instead of the password field. Inside tmux, this also needs [pam_reattach](https://github.com/fabianishere/pam_reattach).
 
 ## Supported modes
 

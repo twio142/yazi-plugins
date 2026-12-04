@@ -67,6 +67,8 @@ local function sudo_run(password, args)
 	child:write_all(password .. "\n")
 	child:flush()
 	local output = child:wait_with_output()
+	-- Drop the cached credentials so later sudo calls must authenticate again.
+	Command("sudo"):arg({ "-k" }):stdin(Command.NULL):stdout(Command.NULL):stderr(Command.NULL):status()
 	if not output or not output.status.success then
 		local msg = output and output.stderr ~= "" and output.stderr:gsub("\n$", "") or "Command failed"
 		ya.notify({ title = "Sudo", content = msg, timeout = 5, level = "error" })
