@@ -72,7 +72,15 @@ local snapshot = ya.sync(function()
 	--- A search folder is a virtual URL that can't be `cd`'d back into, so only
 	--- the plain path it searched is worth keeping.
 	local function plain(url)
-		return url.spec.is_search and tostring(url.path) or tostring(url)
+		-- nightly renamed `is_search` to `is_view`; an unknown field raises an error
+		local spec = url.spec
+		local ok, is_view = pcall(function()
+			return spec.is_view
+		end)
+		if not ok then
+			is_view = spec.is_search
+		end
+		return is_view and tostring(url.path) or tostring(url)
 	end
 
 	local tabs = {}
