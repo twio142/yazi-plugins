@@ -40,7 +40,9 @@ local function trash_entries()
 	end
 	local list = {}
 	for _, e in ipairs(entries) do
-		list[#list + 1] = { backing = tostring(e.backing), name = tostring(e.name), is_dir = e.cha.is_dir }
+		-- 26.9.1 has a `cha` field; nightly replaced it with a `stat()` method
+		local stat = e.cha or e:stat() or e:lstat()
+		list[#list + 1] = { backing = tostring(e.backing), name = tostring(e.name), is_dir = stat and stat.is_dir }
 	end
 	if ya.target_os() ~= "macos" then
 		return list
