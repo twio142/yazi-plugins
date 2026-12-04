@@ -259,7 +259,14 @@ function M.setup(self, o)
 		return
 	end
 
-	ya.async(M.restore, entries[2] and tostring(entries[2]) or DEFAULT)
+	-- `-r` is also taken as a directory to open, which doesn't exist, so whenever there's nothing to
+	-- restore, go to the directory Yazi was started from instead of leaving that error behind.
+	ya.async(function(name)
+		local cwd = not M.restore(name) and fs.cwd()
+		if cwd then
+			ya.emit("cd", { cwd })
+		end
+	end, entries[2] and tostring(entries[2]) or DEFAULT)
 end
 
 function M.restore(name)
@@ -361,6 +368,7 @@ function M.restore(name)
 	end
 
 	notify(("Restored %d tab(s) from `%s`"):format(#s.tabs, name))
+	return true
 end
 
 return {
