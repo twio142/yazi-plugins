@@ -1,13 +1,9 @@
-# advanced-search.yazi
+# my-async.yazi
 
 - `find`
     - Builtin find mode, but `close` will close and escape
 - `filter`
     - Builtin filter mode, but `close` will close and escape
-- `smart_filter`
-    - Continuous filter mode
-- `git_changes`
-    - Search files with git status (untracked, modified, staged, etc.)
 - `prev_change` & `next_change`
     - Jump to previous/next changed file in the current folder
 - `prev_tag` & `next_tag`
@@ -24,13 +20,11 @@ Put this in your `keymap.toml`:
 ```toml
 [manager]
 prepend_keys = [
-  { on = "/",        run = "plugin advanced-search find",         desc = "Find" },
-  { on = "f",        run = "plugin advanced-search filter",       desc = "Filter" },
-  { on = "F",        run = "plugin advanced-search smart_filter", desc = "Smart filter" },
-  { on = ["g", "/"], run = "plugin advanced-search git_search",   desc = "Git search" },
-  { on = ["[", "c"], run = "plugin advanced-search prev_change",  desc = "Previous git change" },
-  { on = ["]", "c"], run = "plugin advanced-search next_change",  desc = "Next git change" },
-  { on = "R",        run = "plugin advanced-search edit_symlink", desc = "Edit symlink target" },
+  { on = "/",        run = "plugin my-async find",         desc = "Find" },
+  { on = "f",        run = "plugin my-async filter",       desc = "Filter" },
+  { on = ["[", "c"], run = "plugin my-async prev_change",  desc = "Previous git change" },
+  { on = ["]", "c"], run = "plugin my-async next_change",  desc = "Next git change" },
+  { on = "R",        run = "plugin my-async edit_symlink", desc = "Edit symlink target" },
   # ...
 ]
 

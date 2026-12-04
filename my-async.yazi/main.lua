@@ -66,30 +66,6 @@ function M.filter()
 	end
 end
 
-function M.smart_filter()
-	local input = prompt("Smart filter")
-
-	while true do
-		local value, event = input:recv()
-		if event ~= 1 and event ~= 3 then
-			ya.emit("escape", { filter = true })
-			break
-		end
-
-		ya.emit("filter_do", { value, smart = true })
-
-		local h = hovered()
-		if h.unique and h.is_dir then
-			ya.emit("escape", { filter = true })
-			ya.emit("enter", {})
-			input = prompt("Smart filter")
-		elseif event == 1 then
-			ya.emit("reveal", { h.url })
-			return
-		end
-	end
-end
-
 local get_ctx = ya.sync(function()
 	local current = cx.active.current
 	local files = {}
@@ -134,33 +110,6 @@ local function get_changed_files(dir, map)
 		end
 	end
 	return files
-end
-
-function M.git_changes()
-	local cwd = get_ctx().cwd
-	local changed_files = get_changed_files(cwd)
-	if #changed_files > 0 then
-		local id = ya.id("ft")
-		cwd = cwd:into_search("Git changes")
-		ya.emit("cd", { Url(cwd) })
-		ya.emit("update_files", { op = fs.op("part", { id = id, url = Url(cwd), files = {} }) })
-		-- nightly renamed `Cha` to `Stat`, and its `File` takes `stat` and an unfollowed `lstat`
-		local function file(url, stat, lstat)
-			if Stat then
-				return File({ url = url, stat = stat, lstat = lstat })
-			end
-			return File({ url = url, cha = stat })
-		end
-		for i, url in ipairs(changed_files) do
-			url = cwd:join(url)
-			changed_files[i] = Stat and file(url, fs.stat(url), fs.lstat(url)) or file(url, fs.cha(url, true))
-		end
-		ya.emit("update_files", { op = fs.op("part", { id = id, url = Url(cwd), files = changed_files }) })
-		local stat = (Stat or Cha)({ mode = tonumber("100644", 8) })
-		ya.emit("update_files", { op = fs.op("done", { id = id, file = file(cwd, stat, stat) }) })
-	else
-		ya.notify({ title = "Git changes", content = "No changed files", timeout = 4 })
-	end
 end
 
 function M.prev_change()
