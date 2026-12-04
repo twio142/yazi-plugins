@@ -276,6 +276,147 @@ function M.edit_symlink()
 	ya.emit("reload", {})
 end
 
+-- Whether `url` lives outside the local filesystem (`sftp://`, `docker://`, other VFS providers,
+-- `trash://`). Nightly has `spec.is_local`, which also counts search results over local files as
+-- local; 26.9.1 lacks it, and an unknown userdata field raises an error, hence the `pcall`.
+local function is_remote(url)
+	local spec = Url(url).spec
+	local ok, is_local = pcall(function()
+		return spec.is_local
+	end)
+	if ok then
+		return not is_local
+	end
+	return not (spec.is_regular or spec.is_search)
+end
+
+local shell_state = ya.sync(function()
+	local selected = {}
+	for _, file in pairs(cx.active.selected) do
+		table.insert(selected, tostring(file.url))
+	end
+	return {
+		cwd = tostring(cx.active.current.cwd),
+		hovered = cx.active.current.hovered and tostring(cx.active.current.hovered.url) or nil,
+		selected = selected,
+	}
+end)
+
+function M.shell()
+	ya.emit("escape", { visual = true })
+	local state = shell_state()
+	local cwd = state.cwd
+	local title = "Shell"
+	-- Remote directories run the command where the files are: over `ssh` for `sftp://`, in the
+	-- container for `docker://`. Other schemes have nowhere to run it.
+	local scheme, domain
+	if is_remote(cwd) then
+		local url = Url(cwd)
+		scheme, domain = tostring(url.spec.scheme), tostring(url.spec.domain)
+		if scheme ~= "sftp" and scheme ~= "docker" then
+			ya.notify({
+				title = title,
+				content = ("Shell commands are not supported in `%s://` directories"):format(scheme),
+				level = "warn",
+				timeout = 3,
+			})
+			return
+		end
+		title = title .. " (" .. domain .. ")"
+		cwd = tostring(url.path)
+	end
+	local value, event = ya.input({
+		realtime = false,
+		title = title .. ":",
+		pos = { "top-center", w = 50, x = 0, y = 2 },
+		history = "yazi-oil",
+	})
+	if event == 1 then
+		if #state.selected == 0 and state.hovered then
+			state.selected = { state.hovered }
+		end
+		local child
+		if scheme == "sftp" then
+			child = Command("/usr/bin/ssh")
+				:arg({ domain, "cd", cwd, ";" })
+				:arg({ value, state.hovered and tostring(Url(state.hovered).path) or "" })
+			for _, file in pairs(state.selected) do
+				child:arg({ tostring(Url(file).path) })
+			end
+		elseif scheme == "docker" then
+			-- Same arguments as the local shell: `$0` is the hovered file, `$@` the selection.
+			child = Command("docker"):arg({
+				"exec",
+				"-w",
+				cwd,
+				domain,
+				"sh",
+				"-c",
+				value,
+				state.hovered and tostring(Url(state.hovered).path) or "sh",
+			})
+			for _, file in pairs(state.selected) do
+				child:arg({ tostring(Url(file).path) })
+			end
+		else
+			child = Command(os.getenv("SHELL") or "/bin/zsh")
+				:arg({ "-lic", value, state.hovered })
+				:arg(state.selected)
+				:cwd(cwd)
+		end
+		child:stdout(Command.PIPED):stderr(Command.PIPED)
+		local output, err = child:output()
+		if output then
+			local stdout = output.stdout:gsub("\n$", "")
+			local stderr = output.stderr:gsub("\n$", "")
+			local status = output.status.code
+			if status ~= 0 and stderr ~= "" then
+				ya.notify({ title = title .. " Error", content = stderr, timeout = 2, level = "error" })
+			elseif stdout ~= "" then
+				ya.notify({ title = title, content = stdout, timeout = 2 })
+			end
+		else
+			ya.notify({
+				title = title .. " Error",
+				content = "Failed to run: " .. tostring(err),
+				timeout = 3,
+				level = "error",
+			})
+		end
+	end
+end
+
+function M.shell_block()
+	ya.emit("escape", { visual = true })
+	local state = shell_state()
+	-- The script runs locally, so it can't reach files in a remote directory.
+	if is_remote(state.cwd) then
+		ya.notify({
+			title = "Shell",
+			content = "Blocking shell commands are not supported in remote directories",
+			level = "warn",
+			timeout = 3,
+		})
+		return
+	end
+	local value, event = ya.input({
+		realtime = false,
+		title = "Shell: 󰞌",
+		pos = { "top-center", w = 50, x = 0, y = 2 },
+		history = "yazi-oil",
+	})
+	if event == 1 then
+		local script = "/tmp/yazi_shell.sh"
+		local f = io.open(script, "w")
+		if not f then
+			return
+		end
+		f:write(value)
+		f:close()
+		ya.emit("shell", { ("$SHELL -li %s %%s"):format(script), block = true })
+	end
+end
+
 return {
 	entry = function(_, job)
 		M[job.args[1]]()

@@ -12,6 +12,9 @@
     - Jump to previous/next selected file in the current tab
 - `edit_symlink`
     - Edit the target of a symlink, with the input pre-filled with the current target
+- `shell` / `shell_block`
+    - Run an interactive shell command with a login shell
+    - In remote directories, `shell` runs the command where the files are, over `ssh` for `sftp://` and with `docker exec` for `docker://`. `shell_block` is not available there.
 
 ## Usage
 
