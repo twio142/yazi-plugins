@@ -144,15 +144,20 @@ function M.git_changes()
 		cwd = cwd:into_search("Git changes")
 		ya.emit("cd", { Url(cwd) })
 		ya.emit("update_files", { op = fs.op("part", { id = id, url = Url(cwd), files = {} }) })
+		-- nightly renamed `Cha` to `Stat`, and its `File` takes `stat` and an unfollowed `lstat`
+		local function file(url, stat, lstat)
+			if Stat then
+				return File({ url = url, stat = stat, lstat = lstat })
+			end
+			return File({ url = url, cha = stat })
+		end
 		for i, url in ipairs(changed_files) do
 			url = cwd:join(url)
-			changed_files[i] = File({ url = url, cha = fs.cha(url, true) })
+			changed_files[i] = Stat and file(url, fs.stat(url), fs.lstat(url)) or file(url, fs.cha(url, true))
 		end
 		ya.emit("update_files", { op = fs.op("part", { id = id, url = Url(cwd), files = changed_files }) })
-		ya.emit(
-			"update_files",
-			{ op = fs.op("done", { id = id, file = File({ url = cwd, cha = Cha({ mode = tonumber("100644", 8) }) }) }) }
-		)
+		local stat = (Stat or Cha)({ mode = tonumber("100644", 8) })
+		ya.emit("update_files", { op = fs.op("done", { id = id, file = file(cwd, stat, stat) }) })
 	else
 		ya.notify({ title = "Git changes", content = "No changed files", timeout = 4 })
 	end
