@@ -35,16 +35,16 @@ On nightly you can instead call `setup()` in `init.lua`, which registers the sam
 require("docker"):setup()
 ```
 
-On 26.9.1, also add the plugin as a MIME fetcher in `yazi.toml`. That version only detects MIME types for local and SFTP files, and spot waits until a file has one:
+On 26.9.1, also route `docker://` files to Yazi's built-in remote MIME fetcher in `yazi.toml`. That version only applies it to SFTP files, and spot waits until a file has a MIME type:
 
 ```toml
 [plugin]
 prepend_fetchers = [
-	{ url = "docker://*", run = "docker", prio = "high", group = "mime" },
+	{ url = "docker://*", run = "mime.remote", prio = "high", group = "mime" },
 ]
 ```
 
-It reads the first 4 KB of each file from the container and detects the type with your local `file`, so the container itself doesn't need `file` installed. Don't add this rule on nightly, which handles `docker://` files itself.
+Files then show as `vfs/absent` in spot. Don't add this rule on nightly, which already handles `docker://` files this way.
 
 ## Usage
 
@@ -55,7 +55,7 @@ yazi docker://my-container        # the container's WORKDIR, like `docker exec`
 yazi docker://my-container//etc   # an absolute path
 ```
 
-A URL without an absolute path starts in the container's working directory (`WORKDIR` in its image, or `/` if unset), the same directory `docker exec` starts in.
+A URL without an absolute path starts in the container's working directory (`WORKDIR` in its image, or `/` if unset), the same directory `docker exec` starts in. This is only tested on nightly; on 26.9.1, use an absolute path such as `docker://my-container//app`.
 
 From a keymap:
 
