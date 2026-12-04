@@ -34,7 +34,18 @@ local get_state = ya.sync(function()
 	}
 end)
 
+-- Let sudo authenticate on its own first (Touch ID via pam_tid, or a cached
+-- timestamp). stdin is null, so if that fails sudo hits EOF instead of
+-- waiting for a password, and we fall back to asking for one.
+local function try_auth()
+	local output = Command("sudo"):arg({ "-S", "-p", "", "-v" }):stdin(Command.NULL):stderr(Command.NULL):output()
+	return output and output.status.success
+end
+
 local function get_password()
+	if try_auth() then
+		return ""
+	end
 	local value, event = ya.input({
 		title = "Password:",
 		pos = { "top-center", w = 40 },
