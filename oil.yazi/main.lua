@@ -5,6 +5,21 @@ _G.cx = _G.cx or {}
 
 local M = {}
 
+-- Whether `url` lives outside the local filesystem (`sftp://`, `docker://`, other VFS providers,
+-- `trash://`), where oil's local-only actions don't apply. Nightly has `spec.is_local`, which also
+-- counts search results over local files as local; 26.9.1 lacks it, and an unknown userdata field
+-- raises an error, hence the `pcall`.
+local function is_remote(url)
+	local spec = Url(url).spec
+	local ok, is_local = pcall(function()
+		return spec.is_local
+	end)
+	if ok then
+		return not is_local
+	end
+	return not (spec.is_regular or spec.is_search)
+end
+
 -- Items trashed by the last `delete`, kept as plain strings so they survive the
 -- async/sync boundary. `put` moves them back out.
 local stash = ya.sync(function(st, items)
@@ -81,7 +96,7 @@ local function force_trash(paths)
 end
 
 M.delete = function(state)
-	if state.cwd:match("^sftp://") then
+	if is_remote(state.cwd) then
 		ya.emit("remove", {})
 		return
 	end
@@ -131,7 +146,9 @@ M.delete = function(state)
 end
 
 M.put = function(state)
-	if #state.yanked > 0 then
+	-- Restoring from the stash moves local trash items with `fs.rename`/`mv`, which can't target a
+	-- remote directory.
+	if #state.yanked > 0 or is_remote(state.cwd) then
 		ya.emit("paste", {})
 		ya.emit("unyank", {})
 		return
@@ -328,7 +345,7 @@ local function brace_expand(s, out)
 end
 
 M.add = function(state)
-	if state.cwd:match("^sftp://") then
+	if is_remote(state.cwd) then
 		ya.emit("create", {})
 		return
 	end
@@ -402,11 +419,23 @@ end
 M.shell = function(state)
 	local cwd = state.cwd
 	local title = "Shell"
-	local domain
-	if cwd:match("^sftp://") then
-		domain = Url(cwd).spec.domain
+	-- Remote directories run the command where the files are: over `ssh` for `sftp://`, in the
+	-- container for `docker://`. Other schemes have nowhere to run it.
+	local scheme, domain
+	if is_remote(cwd) then
+		local url = Url(cwd)
+		scheme, domain = tostring(url.spec.scheme), tostring(url.spec.domain)
+		if scheme ~= "sftp" and scheme ~= "docker" then
+			ya.notify({
+				title = title,
+				content = ("Shell commands are not supported in `%s://` directories"):format(scheme),
+				level = "warn",
+				timeout = 3,
+			})
+			return
+		end
 		title = title .. " (" .. domain .. ")"
-		cwd = tostring(Url(cwd).path)
+		cwd = tostring(url.path)
 	end
 	local value, event = ya.input({
 		realtime = false,
@@ -419,10 +448,25 @@ M.shell = function(state)
 			state.selected = { state.hovered }
 		end
 		local child
-		if domain then
+		if scheme == "sftp" then
 			child = Command("/usr/bin/ssh")
 				:arg({ domain, "cd", cwd, ";" })
 				:arg({ value, state.hovered and tostring(Url(state.hovered).path) or "" })
+			for _, file in pairs(state.selected) do
+				child:arg({ tostring(Url(file).path) })
+			end
+		elseif scheme == "docker" then
+			-- Same arguments as the local shell: `$0` is the hovered file, `$@` the selection.
+			child = Command("docker"):arg({
+				"exec",
+				"-w",
+				cwd,
+				domain,
+				"sh",
+				"-c",
+				value,
+				state.hovered and tostring(Url(state.hovered).path) or "sh",
+			})
 			for _, file in pairs(state.selected) do
 				child:arg({ tostring(Url(file).path) })
 			end
@@ -433,7 +477,7 @@ M.shell = function(state)
 				:cwd(cwd)
 		end
 		child:stdout(Command.PIPED):stderr(Command.PIPED)
-		local output = child:output()
+		local output, err = child:output()
 		ya.dbg(output)
 		if output then
 			local stdout = output.stdout:gsub("\n$", "")
@@ -444,11 +488,28 @@ M.shell = function(state)
 			elseif stdout ~= "" then
 				ya.notify({ title = title, content = stdout, timeout = 2 })
 			end
+		else
+			ya.notify({
+				title = title .. " Error",
+				content = "Failed to run: " .. tostring(err),
+				timeout = 3,
+				level = "error",
+			})
 		end
 	end
 end
 
-M.shell_block = function()
+M.shell_block = function(state)
+	-- The script runs locally, so it can't reach files in a remote directory.
+	if is_remote(state.cwd) then
+		ya.notify({
+			title = "Shell",
+			content = "Blocking shell commands are not supported in remote directories",
+			level = "warn",
+			timeout = 3,
+		})
+		return
+	end
 	local value, event = ya.input({
 		realtime = false,
 		title = "Shell: 󰞌",
