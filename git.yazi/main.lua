@@ -76,6 +76,29 @@ local function match(line)
 	end
 end
 
+-- The local URL behind a view URL (e.g. `vcs-files` or search results) on nightly, where `git` and
+-- the filesystem can reach it. Nil on 26.9.1, which has no `physical` and raises on unknown fields.
+---@param url Url
+---@return Url?
+local function physical(url)
+	local ok, p = pcall(function()
+		return url.physical
+	end)
+	return ok and p or nil
+end
+
+-- `path` relative to `repo`, with `dir/../` segments collapsed
+---@param path string
+---@param repo string
+---@return string
+local function relative(path, repo)
+	path = path:sub(#repo + 2)
+	while path:find("[^/]+/%.%./") do
+		path = path:gsub("[^/]+/%.%./", "")
+	end
+	return path
+end
+
 ---@param cwd Url
 ---@return string?
 local function root(cwd)
@@ -213,12 +236,7 @@ local function setup(st, opts)
 		if repo == CODES.excluded then
 			code = CODES.ignored
 		elseif repo then
-			-- look up by path, with `dir/../` segments collapsed
-			local path = tostring(url.path):sub(#repo + 2)
-			while path:find("[^/]+/%.%./") do
-				path = path:gsub("[^/]+/%.%./", "")
-			end
-			code = st.repos[repo][path] or CODES.clean
+			code = st.repos[repo][relative(tostring(physical(url) or url.path), repo)] or CODES.clean
 		end
 
 		if signs[code] == "" then
@@ -233,16 +251,18 @@ end
 
 ---@type UnstableFetcher
 local function fetch(_, job)
-	local cwd = job.files[1].url.base or job.files[1].url.parent
+	-- `key` is the folder as Yazi shows it, which the linemode looks up; `cwd` is where it is locally
+	local key = job.files[1].url.base or job.files[1].url.parent
+	local cwd = physical(key) or key
 	local repo = root(cwd)
 	if not repo then
-		remove(tostring(cwd))
+		remove(tostring(key))
 		return require("noop"):fetch(job)
 	end
 
 	local paths = {}
 	for _, file in ipairs(job.files) do
-		paths[#paths + 1] = tostring(file.url)
+		paths[#paths + 1] = tostring(physical(file.url) or file.url)
 	end
 
 	-- stylua: ignore
@@ -274,11 +294,11 @@ local function fetch(_, job)
 	-- Reset the status of any files that don't appear in the output of `git status` to `clean`,
 	-- so that cleaning up outdated statuses from `st.repos`
 	for _, path in ipairs(paths) do
-		local s = path:sub(#repo + 2)
+		local s = relative(path, repo)
 		changed[s] = changed[s] or CODES.clean
 	end
 
-	add(tostring(cwd), repo, changed)
+	add(tostring(key), repo, changed)
 
 	return retry(job)
 end

@@ -13,9 +13,10 @@ To check for upstream changes since the base: `gh api "repos/yazi-rs/plugins/com
 
 ## git.yazi
 
-`main.lua` and `README.md` are upstream's, with one change:
+`main.lua` and `README.md` are upstream's, with two changes:
 
 - **Status lookup uses the URL's path** (`url.path`) instead of the whole URL, and collapses `dir/../` segments before looking it up, so files reached through `..` or listed outside a regular directory still get their status.
+- **Views work on nightly** (`vcs-files`, search results): `fetch` runs `git` on each URL's `physical` local path, and the linemode looks statuses up by it, while the folder is still keyed by the URL Yazi shows. 26.9.1 has no `physical`, so it keeps using the URL.
 
 ## toggle-pane.yazi
 
