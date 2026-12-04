@@ -290,6 +290,86 @@ local function is_remote(url)
 	return not (spec.is_regular or spec.is_search)
 end
 
+local function warn(title, content)
+	ya.notify({ title = title, content = content, level = "warn", timeout = 3 })
+end
+
+-- Where a command run from directory `cwd` goes: locally, over `ssh` for `sftp://`, or in the
+-- container for `docker://`. Other schemes have nowhere to run it, so warn and return nil.
+local function target_of(cwd, title)
+	if not is_remote(cwd) then
+		return { cwd = cwd }
+	end
+	local url = Url(cwd)
+	local scheme = tostring(url.spec.scheme)
+	if scheme ~= "sftp" and scheme ~= "docker" then
+		return warn(title, ("Shell commands are not supported in `%s://` directories"):format(scheme))
+	end
+	return { scheme = scheme, domain = tostring(url.spec.domain), cwd = tostring(url.path) }
+end
+
+-- The path of `file` as `target` sees it, or nil when the file lives somewhere else
+local function path_on(target, file)
+	if not target.scheme then
+		return not is_remote(file) and file or nil
+	end
+	local url = Url(file)
+	if
+		is_remote(file)
+		and tostring(url.spec.scheme) == target.scheme
+		and tostring(url.spec.domain) == target.domain
+	then
+		return tostring(url.path)
+	end
+end
+
+-- A `Command` running `script` with `$0` and `$@` set to `argv0` and `args` on `target`, in its
+-- cwd: through the login shell locally, through `sh` remotely. `tty` gives remote commands a
+-- terminal, for running in the foreground.
+local function command_on(target, script, argv0, args, tty)
+	if target.scheme == "sftp" then
+		-- `ssh` joins its arguments into one string for the remote shell, so quote each word
+		local words = { "cd", ya.quote(target.cwd), "&&", "sh", "-c", ya.quote(script), ya.quote(argv0) }
+		for _, a in ipairs(args) do
+			words[#words + 1] = ya.quote(a)
+		end
+		return Command("ssh"):arg(tty and { "-t" } or {}):arg({ target.domain, table.concat(words, " ") })
+	elseif target.scheme == "docker" then
+		return Command("docker")
+			:arg({ "exec", tty and "-it" or "-i", "-w", target.cwd, target.domain, "sh", "-c", script, argv0 })
+			:arg(args)
+	end
+	return Command(os.getenv("SHELL") or "/bin/sh"):arg({ "-lic", script, argv0 }):arg(args):cwd(target.cwd)
+end
+
+-- Toggle every tab's selection and the yanked files on in the active tab, like `my-cmd`'s
+-- `on_selection`, and unyank. Returns their URLs, or nil when there are none. Sync context only.
+local function gather_selection()
+	local urls, seen = {}, {}
+	local function add(f)
+		-- read `f` before `ya.emit` takes ownership of it
+		local s = tostring(f.url)
+		if not seen[s] then
+			seen[s] = true
+			urls[#urls + 1] = s
+		end
+		ya.emit("toggle", { f, state = "on" })
+	end
+	for _, f in pairs(cx.yanked) do
+		add(f)
+	end
+	for i = 1, #cx.tabs do
+		for _, f in pairs(cx.tabs[i].selected) do
+			add(f)
+		end
+	end
+	if #urls == 0 then
+		return
+	end
+	ya.emit("unyank", {})
+	return urls
+end
+
 local shell_state = ya.sync(function()
 	local selected = {}
 	for _, file in pairs(cx.active.selected) do
@@ -305,25 +385,14 @@ end)
 function M.shell()
 	ya.emit("escape", { visual = true })
 	local state = shell_state()
-	local cwd = state.cwd
 	local title = "Shell"
-	-- Remote directories run the command where the files are: over `ssh` for `sftp://`, in the
-	-- container for `docker://`. Other schemes have nowhere to run it.
-	local scheme, domain
-	if is_remote(cwd) then
-		local url = Url(cwd)
-		scheme, domain = tostring(url.spec.scheme), tostring(url.spec.domain)
-		if scheme ~= "sftp" and scheme ~= "docker" then
-			ya.notify({
-				title = title,
-				content = ("Shell commands are not supported in `%s://` directories"):format(scheme),
-				level = "warn",
-				timeout = 3,
-			})
-			return
-		end
-		title = title .. " (" .. domain .. ")"
-		cwd = tostring(url.path)
+	-- Remote directories run the command where the files are
+	local target = target_of(state.cwd, title)
+	if not target then
+		return
+	end
+	if target.scheme then
+		title = title .. " (" .. target.domain .. ")"
 	end
 	local value, event = ya.input({
 		realtime = false,
@@ -335,35 +404,15 @@ function M.shell()
 		if #state.selected == 0 and state.hovered then
 			state.selected = { state.hovered }
 		end
-		local child
-		if scheme == "sftp" then
-			child = Command("/usr/bin/ssh")
-				:arg({ domain, "cd", cwd, ";" })
-				:arg({ value, state.hovered and tostring(Url(state.hovered).path) or "" })
-			for _, file in pairs(state.selected) do
-				child:arg({ tostring(Url(file).path) })
-			end
-		elseif scheme == "docker" then
-			-- Same arguments as the local shell: `$0` is the hovered file, `$@` the selection.
-			child = Command("docker"):arg({
-				"exec",
-				"-w",
-				cwd,
-				domain,
-				"sh",
-				"-c",
-				value,
-				state.hovered and tostring(Url(state.hovered).path) or "sh",
-			})
-			for _, file in pairs(state.selected) do
-				child:arg({ tostring(Url(file).path) })
-			end
-		else
-			child = Command(os.getenv("SHELL") or "/bin/zsh")
-				:arg({ "-lic", value, state.hovered })
-				:arg(state.selected)
-				:cwd(cwd)
+		-- `$0` is the hovered file, `$@` the selection
+		local function path(file)
+			return target.scheme and tostring(Url(file).path) or file
 		end
+		local args = {}
+		for _, file in ipairs(state.selected) do
+			args[#args + 1] = path(file)
+		end
+		local child = command_on(target, value, state.hovered and path(state.hovered) or "sh", args)
 		child:stdout(Command.PIPED):stderr(Command.PIPED)
 		local output, err = child:output()
 		if output then
@@ -417,25 +466,89 @@ function M.shell_block()
 	end
 end
 
--- Gather the selection from every tab and the yanked files into the active tab, like `my-cmd`'s
--- `on_selection`, and return where the new folder goes: inside the hovered folder, next to the
--- hovered file, or in the cwd. Nil when nothing is selected or yanked.
-local new_dir_state = ya.sync(function()
-	local any = false
-	for _, f in pairs(cx.yanked) do
-		any = true
-		ya.emit("toggle", { f, state = "on" })
-	end
-	for i = 1, #cx.tabs do
-		for _, f in pairs(cx.tabs[i].selected) do
-			any = true
-			ya.emit("toggle", { f, state = "on" })
+local exec_state = ya.sync(function()
+	local files = gather_selection()
+	return files and { cwd = tostring(cx.active.current.cwd), files = files }
+end)
+
+-- Run `cmd` in the foreground, on the terminal Yazi hid
+local function foreground(cmd)
+	return cmd:stdin(Command.INHERIT):stdout(Command.INHERIT):stderr(Command.INHERIT):status()
+end
+
+-- Whether `script` has a line other than blanks and comments
+local function has_command(script)
+	for line in script:gmatch("[^\n]+") do
+		if line:find("^%s*[^#%s]") then
+			return true
 		end
 	end
-	if not any then
+	return false
+end
+
+-- Write a command over the selected files in nvim, then run it in the terminal where the files
+-- are: locally, over `ssh` for `sftp://`, or in the container for `docker://`. The files are
+-- `$1`..`$n`, and the last line starts out as all of them.
+function M.exec()
+	local title = "Exec"
+	local state = exec_state()
+	if not state then
 		return
 	end
-	ya.emit("unyank", {})
+	local target = target_of(state.cwd, title)
+	if not target then
+		return
+	end
+	local paths, lines, refs = {}, {}, {}
+	for i, file in ipairs(state.files) do
+		local path = path_on(target, file)
+		if not path then
+			return warn(title, "Every selected file has to be where the current directory is")
+		end
+		paths[i] = path
+		lines[i] = ("# $%d -> %s"):format(i, path)
+		refs[i] = "$" .. i
+	end
+	lines[#lines + 1] = table.concat(refs, " ")
+
+	local tmp = os.tmpname()
+	local f = io.open(tmp, "w")
+	if not f then
+		return warn(title, "Cannot write " .. tmp)
+	end
+	f:write(table.concat(lines, "\n"), "\n")
+	f:close()
+
+	local permit = ui.hide()
+	local status = foreground(Command("nvim"):arg({ tmp, "+$" }))
+	f = io.open(tmp)
+	local script = f and f:read("*a") or ""
+	if f then
+		f:close()
+	end
+	os.remove(tmp)
+	-- `:cq` aborts, as does leaving nothing but comments
+	if not (status and status.success and has_command(script)) then
+		return permit:drop()
+	end
+
+	local result, err = foreground(command_on(target, script, "sh", paths, true))
+	local outcome = result and ("exit " .. tostring(result.code)) or ("failed to run: " .. tostring(err))
+	foreground(Command("sh"):arg({
+		"-c",
+		[[printf '\n\033[2m[%s] Press Enter to return\033[0m' "$1"; read -r _]],
+		"sh",
+		outcome,
+	}))
+	permit:drop()
+end
+
+-- Gather the selection into the active tab, and return where the new folder goes: inside the
+-- hovered folder, next to the hovered file, or in the cwd. Nil when nothing is selected or yanked.
+local new_dir_state = ya.sync(function()
+	if not gather_selection() then
+		return
+	end
 	local h = cx.active.current.hovered
 	local base = cx.active.current.cwd
 	if h then

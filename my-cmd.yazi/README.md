@@ -25,7 +25,6 @@
     - `edit`: open selected files in editor
     - `enter`: open selected files, skipping directories, in the parent Neovim (via `nvr`), a tmux float (via `tmux-edit`), or `nvim`
     - `rename`: rename selected files
-    - `exec`: edit a command with selected files and execute.
 - `git`
     - `add`: git add selected files
     - `unstage`: git reset selected files

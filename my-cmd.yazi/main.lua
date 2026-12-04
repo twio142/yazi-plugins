@@ -186,24 +186,6 @@ M.on_selection = function(action)
 			]=]):format(bg),
 			block = true,
 		})
-	elseif action == "exec" then
-		ya.emit("shell", {
-			[=[
-			cache=/tmp/yazi_map_selection;
-			cmd="\n"
-			printf '' > $cache;
-			set -- %s;
-			[ "$#" -eq 0 ] && set -- %h
-			for x in "$@"; do
-				(( i++ ))
-				echo "# $i -> $x" >> $cache
-				cmd="$cmd \$$i"
-			done;
-			echo $cmd >> $cache
-			nvim $cache +$ && eval "$(cat $cache)" || true
-		]=],
-			block = true,
-		})
 	elseif action == "enter" then
 		-- the same files `%s` would expand to once the toggles above land, minus directories;
 		-- `cx` still holds the yanked files here, as the emitted `unyank` hasn't run yet

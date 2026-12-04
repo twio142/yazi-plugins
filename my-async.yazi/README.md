@@ -18,6 +18,9 @@
 - `shell` / `shell_block`
     - Run an interactive shell command with a login shell
     - In remote directories, `shell` runs the command where the files are, over `ssh` for `sftp://` and with `docker exec` for `docker://`. `shell_block` is not available there.
+- `exec`
+    - Write a command over the selected files (across all tabs, plus yanked files) in `nvim`, where they are `$1`..`$n`, then run it in the terminal and wait for Enter before returning; `:cq` cancels
+    - In remote directories, it runs where the files are, like `shell`; every file has to be on the same host or container as the current directory
 
 ## Usage
 
