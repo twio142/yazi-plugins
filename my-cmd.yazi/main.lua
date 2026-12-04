@@ -84,12 +84,20 @@ local function involves_remote()
 	return false
 end
 
--- actions allowed on remote files; all but `diff` go through Yazi's own commands
+-- actions allowed on remote files; all but `diff` and `edit` go through Yazi's own commands
 local REMOTE_OK = {
 	copy = true,
 	["copy-force"] = true,
 	move = true,
 	["move-force"] = true,
+	symlink = true,
+	["relative-symlink"] = true,
+	["symlink-force"] = true,
+	["relative-symlink-force"] = true,
+	hardlink = true,
+	["relative-hardlink"] = true,
+	["hardlink-force"] = true,
+	["relative-hardlink-force"] = true,
 	delete = true,
 	rename = true,
 	edit = true,
@@ -197,10 +205,36 @@ M.on_selection = function(action)
 			block = true,
 		})
 	elseif action == "enter" then
+		-- the same files `%s` would expand to once the toggles above land, minus directories;
+		-- `cx` still holds the yanked files here, as the emitted `unyank` hasn't run yet
+		local files, seen = {}, {}
+		local function add(f)
+			local s = tostring(f.url)
+			if not f.cha.is_dir and not seen[s] then
+				seen[s] = true
+				-- `shell` still expands `%` placeholders, so escape any in the name
+				files[#files + 1] = (ya.quote(s):gsub("%%", "%%%%"))
+			end
+		end
+		for _, f in pairs(cx.yanked) do
+			add(f)
+		end
+		for i = 1, #cx.tabs do
+			for _, f in pairs(cx.tabs[i].selected) do
+				add(f)
+			end
+		end
+		if #files == 0 then
+			return reject("No files to edit, only directories are selected")
+		end
+		local args = table.concat(files, " ")
 		if os.getenv("NVIM") then
-			ya.emit("shell", { "nvr -cc quit %n" })
+			ya.emit("shell", { "nvr -cc quit " .. args })
 		else
-			ya.emit("shell", { "if " .. MODAL .. "; then tmux-edit %s; ya emit quit; else nvim %s; fi", block = true })
+			ya.emit("shell", {
+				("if %s; then tmux-edit %s; ya emit quit; else nvim %s; fi"):format(MODAL, args, args),
+				block = true,
+			})
 		end
 	end
 end
