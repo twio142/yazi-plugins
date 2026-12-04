@@ -82,7 +82,7 @@ function M.smart_filter()
 		if h.unique and h.is_dir then
 			ya.emit("escape", { filter = true })
 			ya.emit("enter", {})
-			input = prompt("Smart filter:")
+			input = prompt("Smart filter")
 		elseif event == 1 then
 			ya.emit("reveal", { h.url })
 			return
