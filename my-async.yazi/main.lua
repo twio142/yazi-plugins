@@ -417,6 +417,76 @@ function M.shell_block()
 	end
 end
 
+-- Gather the selection from every tab and the yanked files into the active tab, like `my-cmd`'s
+-- `on_selection`, and return where the new folder goes: inside the hovered folder, next to the
+-- hovered file, or in the cwd. Nil when nothing is selected or yanked.
+local new_dir_state = ya.sync(function()
+	local any = false
+	for _, f in pairs(cx.yanked) do
+		any = true
+		ya.emit("toggle", { f, state = "on" })
+	end
+	for i = 1, #cx.tabs do
+		for _, f in pairs(cx.tabs[i].selected) do
+			any = true
+			ya.emit("toggle", { f, state = "on" })
+		end
+	end
+	if not any then
+		return
+	end
+	ya.emit("unyank", {})
+	local h = cx.active.current.hovered
+	local base = cx.active.current.cwd
+	if h then
+		base = h.cha.is_dir and h.url or h.url.parent
+	end
+	return tostring(base:join("Folder with selected items"))
+end)
+
+-- `fs.create_dir_all` on nightly; 26.9.1 only has `fs.create("dir_all", url)`, and `nil` for the former
+local function create_dir_all(url)
+	if fs.create_dir_all then
+		return fs.create_dir_all(url)
+	end
+	return fs.create("dir_all", url)
+end
+
+-- Copy or move the selection into a new folder through Yazi's own `paste`, so it runs as a task
+-- and works in remote directories too. The folder has to exist before `cd`, hence the async entry.
+local function new_dir(cut)
+	local dir = new_dir_state()
+	if not dir then
+		return
+	end
+	local url = Url(dir)
+	local ok, err = create_dir_all(url)
+	if not ok then
+		ya.notify({
+			title = "New folder",
+			content = "Cannot create " .. dir .. ": " .. tostring(err),
+			timeout = 3,
+			level = "error",
+		})
+		return
+	end
+	-- `ya.emit` takes ownership of a `Url` argument, so each call gets its own
+	ya.emit("cd", { Url(dir) })
+	ya.emit("yank", { cut = cut })
+	ya.emit("paste", {})
+	ya.emit("unyank", {})
+	ya.emit("escape", {})
+	ya.emit("reveal", { Url(dir) })
+end
+
+function M.copy_new_dir()
+	new_dir(false)
+end
+
+function M.move_new_dir()
+	new_dir(true)
+end
+
 return {
 	entry = function(_, job)
 		M[job.args[1]]()

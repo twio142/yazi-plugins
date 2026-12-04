@@ -12,6 +12,9 @@
     - Jump to previous/next selected file in the current tab
 - `edit_symlink`
     - Edit the target of a symlink, with the input pre-filled with the current target
+- `copy_new_dir` / `move_new_dir`
+    - Copy or move selected files (across all tabs, plus yanked files) into a new folder `Folder with selected items` in the hovered folder, or next to the hovered file
+    - Uses Yazi's own `paste`, so it runs as a task and also works in remote directories
 - `shell` / `shell_block`
     - Run an interactive shell command with a login shell
     - In remote directories, `shell` runs the command where the files are, over `ssh` for `sftp://` and with `docker exec` for `docker://`. `shell_block` is not available there.

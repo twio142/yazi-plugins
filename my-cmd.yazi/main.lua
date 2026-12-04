@@ -138,17 +138,6 @@ M.on_selection = function(action)
 		ya.emit("paste", { force = action:match("force") and true or false })
 		ya.emit("unyank", {})
 		ya.emit("escape", {})
-	elseif action:match("new%-dir") then
-		local dir = (is_dir and h.url or h.url.parent):join("Folder with selected items")
-		dir = tostring(dir)
-		local cmd = string.format(
-			[[mkdir -p '%s'; %s %%s '%s'; ya emit reveal '%s'; ya emit unyank; ya emit escape]],
-			dir,
-			action:match("move") and "mv" or "cp -a",
-			dir,
-			dir
-		)
-		ya.emit("shell", { cmd })
 	elseif action:match("link") then
 		if is_dir then
 			ya.emit("enter", {})

@@ -18,8 +18,6 @@
     - Act on selected files across all tabs
     - `copy` / `copy-force`: copy selected files to the hovered path
     - `move` / `move-force`: move selected files to the hovered path
-    - `copy-new-dir`: copy selected files to a new directory in the hovered path
-    - `move-new-dir`: move selected files to a new directory in the hovered path
     - `symlink` / `relative-symlink` / `symlink-force` / `relative-symlink-force`: create symlinks to selected files in the hovered path
     - `hardlink` / `relative-hardlink` / `hardlink-force` / `relative-hardlink-force`: create hardlinks to selected files in the hovered path
     - `delete`: delete selected files
