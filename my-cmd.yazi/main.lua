@@ -69,14 +69,14 @@ local function involves_remote()
 	if is_remote(cx.active.current.cwd) then
 		return true
 	end
-	for _, url in pairs(cx.yanked) do
-		if is_remote(url) then
+	for _, f in pairs(cx.yanked) do
+		if is_remote(f.url) then
 			return true
 		end
 	end
 	for i = 1, #cx.tabs do
-		for _, url in pairs(cx.tabs[i].selected) do
-			if is_remote(url) then
+		for _, f in pairs(cx.tabs[i].selected) do
+			if is_remote(f.url) then
 				return true
 			end
 		end
@@ -104,19 +104,19 @@ M.on_selection = function(action)
 	local h = cx.active.current.hovered
 	local is_dir = h and h.cha.is_dir
 	local first
-	for _, url in pairs(cx.active.selected) do
-		first = url.name
+	for _, f in pairs(cx.active.selected) do
+		first = f.name
 		break
 	end
-	for _, url in pairs(cx.yanked) do
-		first = first or url.name
-		ya.emit("toggle", { url, state = "on" })
+	for _, f in pairs(cx.yanked) do
+		first = first or f.name
+		ya.emit("toggle", { f, state = "on" })
 	end
 	ya.emit("unyank", {})
 	for i = 1, #cx.tabs do
-		for _, url in pairs(cx.tabs[i].selected) do
-			first = first or url.name
-			ya.emit("toggle", { url, state = "on" })
+		for _, f in pairs(cx.tabs[i].selected) do
+			first = first or f.name
+			ya.emit("toggle", { f, state = "on" })
 		end
 	end
 	if not first then
