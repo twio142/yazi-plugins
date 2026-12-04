@@ -24,10 +24,39 @@ local toggle = function(paths, state)
 	return ok
 end
 
+local function is_remote(url)
+	local spec = Url(url).spec
+	local ok, is_local = pcall(function()
+		return spec.is_local
+	end)
+	if ok then
+		return not is_local
+	end
+	return not (spec.is_regular or spec.is_search)
+end
+
+--- Returns "local", "sftp", or nil with a warning for other remote directories.
+local function location(cwd, sftp)
+	if not is_remote(cwd) then
+		return "local"
+	elseif sftp and cwd:match("^sftp://") then
+		return "sftp"
+	end
+	ya.notify({
+		title = "FZF",
+		content = sftp and "Only supported in local and sftp:// directories" or "Only supported in local directories",
+		timeout = 2,
+		level = "warn",
+	})
+end
+
 M.zoxide = function(s)
 	local cwd = s.cwd
-	if cwd:match("^sftp://") then
-		M.zoxide_remote(s)
+	local where = location(cwd, true)
+	if where ~= "local" then
+		if where == "sftp" then
+			M.zoxide_remote(s)
+		end
 		return
 	end
 	if not s.query then
@@ -115,8 +144,11 @@ end
 
 M.fd = function(s)
 	local cwd = s.cwd
-	if cwd:match("^sftp://") then
-		M.fd_remote(s)
+	local where = location(cwd, true)
+	if where ~= "local" then
+		if where == "sftp" then
+			M.fd_remote(s)
+		end
 		return
 	end
 	if not s.query then
@@ -240,13 +272,7 @@ end
 
 M.grep = function(s)
 	local cwd = s.cwd
-	if cwd:match("^sftp://") then
-		ya.notify({
-			title = "FZF",
-			content = "Only supported in local directory",
-			timeout = 2,
-			level = "warn",
-		})
+	if location(cwd, false) ~= "local" then
 		return
 	end
 	if not s.query then
