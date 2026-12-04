@@ -32,6 +32,16 @@
     - `unstage`: git reset selected files
     - `revert`: revert selected files to last commit
 
+## Remote directories
+
+In remote directories (`sftp://`, `docker://` and other VFS providers):
+
+- `smart enter` on a directory and `smart cd` open a shell there in Yazi itself, over `ssh` for `sftp://` and with `docker exec` for `docker://`. Other schemes are rejected.
+- `smart enter` on a file uses Yazi's `open`, which downloads the file first.
+- `on_selection edit` runs `${EDITOR:-vi}` like Yazi's `edit` opener, on the downloaded copies. Yazi uploads the edits back.
+- `on_selection` `copy`, `move`, `delete` and `rename` use Yazi's own commands, and `diff` compares the downloaded copies.
+- Everything else shows a warning and does nothing.
+
 ## Usage
 
 Put this in your `keymap.toml`:

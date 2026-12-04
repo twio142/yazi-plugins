@@ -29,7 +29,78 @@ local function focus_and_quit_if_modal(cmd)
 	return "n=$(" .. cmd .. "); if " .. MODAL .. "; then " .. FOCUS_NEW .. "; ya emit quit; fi"
 end
 
+local function is_remote(url)
+	local spec = url.spec
+	local ok, is_local = pcall(function()
+		return spec.is_local
+	end)
+	if ok then
+		return not is_local
+	end
+	return not (spec.is_regular or spec.is_search)
+end
+
+local function reject(content)
+	ya.notify({ title = "my-cmd", content = content, timeout = 2, level = "warn" })
+end
+
+local LOCAL_ONLY = "Only supported in local directories"
+
+-- start a login shell in the container, at a path relative to its WORKDIR unless absolute
+local DOCKER_SHELL = [=[cd -- "${1:-.}" && { command -v bash >/dev/null && exec bash -l; exec sh -l; }]=]
+
+-- open a shell in remote directory `url`, or reject schemes without one
+local function remote_shell(url)
+	local domain, path = url.spec.domain, tostring(url.path)
+	local scheme = tostring(url):match("^(%w+)://")
+	local cmd
+	if scheme == "sftp" then
+		cmd = ([[ssh %s -t "cd %s && \$SHELL -l"]]):format(ya.quote(domain), ya.quote(path))
+	elseif scheme == "docker" then
+		cmd = ("docker exec -it %s sh -c %s sh %s"):format(ya.quote(domain), ya.quote(DOCKER_SHELL), ya.quote(path))
+	else
+		return reject("Shells are only supported in local, sftp:// and docker:// directories")
+	end
+	ya.emit("shell", { cmd, block = true })
+end
+
+-- whether the cwd, or any yanked or selected file in any tab, is remote
+local function involves_remote()
+	if is_remote(cx.active.current.cwd) then
+		return true
+	end
+	for _, url in pairs(cx.yanked) do
+		if is_remote(url) then
+			return true
+		end
+	end
+	for i = 1, #cx.tabs do
+		for _, url in pairs(cx.tabs[i].selected) do
+			if is_remote(url) then
+				return true
+			end
+		end
+	end
+	return false
+end
+
+-- actions allowed on remote files; all but `diff` go through Yazi's own commands
+local REMOTE_OK = {
+	copy = true,
+	["copy-force"] = true,
+	move = true,
+	["move-force"] = true,
+	delete = true,
+	rename = true,
+	edit = true,
+	diff = true,
+}
+
 M.on_selection = function(action)
+	local remote = involves_remote()
+	if remote and not REMOTE_OK[action] then
+		return reject(LOCAL_ONLY)
+	end
 	local h = cx.active.current.hovered
 	local is_dir = h and h.cha.is_dir
 	local first
@@ -91,7 +162,10 @@ M.on_selection = function(action)
 	elseif action == "delete" then
 		ya.emit("remove", {})
 	elseif action == "edit" then
-		if os.getenv("NVIM") then
+		if remote then
+			-- Yazi's `edit` opener; %s are the downloaded copies, which Yazi uploads once changed
+			ya.emit("shell", { "${EDITOR:-vi} %s", block = true })
+		elseif os.getenv("NVIM") then
 			ya.emit("shell", { "nvr -cc quit %s" })
 		else
 			ya.emit("shell", { "if " .. MODAL .. "; then tmux-edit %s; ya emit quit; else ya emit open; fi" })
@@ -144,9 +218,6 @@ end
 
 M.smart = function(action)
 	local h = cx.active.current.hovered
-	local function is_remote(file)
-		return tostring(file):match("^sftp://")
-	end
 	local function is_editable(file)
 		local mime = file:mime()
 		return mime and (mime:match("^text/") or mime:match("^application/json"))
@@ -156,15 +227,8 @@ M.smart = function(action)
 		local cmd
 		local block = false
 		if h.cha.is_dir then
-			if is_remote(h) then
-				cmd = string.format(
-					[[ssh %s -t "cd %s && \$SHELL -l"]],
-					h.url.spec.domain,
-					ya.quote(tostring(h.url.path))
-				)
-				if os.getenv("TMUX") then
-					cmd = "tmux-run " .. cmd
-				end
+			if is_remote(h.url) then
+				return remote_shell(h.url)
 			else
 				cmd = "cd %h"
 				if os.getenv("TMUX") then
@@ -174,6 +238,8 @@ M.smart = function(action)
 				end
 			end
 			block = not os.getenv("TMUX")
+		elseif is_remote(h.url) then
+			-- falls through to `open`, which downloads remote files first
 		elseif is_editable(h) then
 			if os.getenv("NVIM") then
 				cmd = "nvr -cc quit %h"
@@ -190,18 +256,12 @@ M.smart = function(action)
 		-- enter dir or edit file in new window
 		if not os.getenv("TMUX") then
 			return
+		elseif is_remote(h.url) then
+			return reject(LOCAL_ONLY)
 		end
 		local cmd
 		if h.cha.is_dir then
-			if is_remote(h) then
-				cmd = string.format(
-					[[NEWW=1 tmux-run ssh %s -t "cd %s && \$SHELL -l"]],
-					h.url.spec.domain,
-					ya.quote(tostring(h.url.path))
-				)
-			else
-				cmd = "NEWW=1 tmux-run cd %h"
-			end
+			cmd = "NEWW=1 tmux-run cd %h"
 		elseif is_editable(h) then
 			cmd = "NEWW=1 tmux-edit %h"
 		end
@@ -212,18 +272,12 @@ M.smart = function(action)
 		-- enter dir or edit file in horizontal split
 		if not os.getenv("TMUX") then
 			return
+		elseif is_remote(h.url) then
+			return reject(LOCAL_ONLY)
 		end
 		local cmd
 		if h.cha.is_dir then
-			if is_remote(h) then
-				cmd = string.format(
-					[[SPLIT=bottom tmux-run ssh %s -t "cd %s && \$SHELL -l"]],
-					h.url.spec.domain,
-					ya.quote(tostring(h.url.path))
-				)
-			else
-				cmd = "SPLIT=bottom tmux-run cd %h"
-			end
+			cmd = "SPLIT=bottom tmux-run cd %h"
 		elseif is_editable(h) then
 			if os.getenv("NVIM") then
 				cmd = "nvr -cc quit -cc split %h"
@@ -238,18 +292,12 @@ M.smart = function(action)
 		-- enter dir or edit file in vertical split
 		if not os.getenv("TMUX") then
 			return
+		elseif is_remote(h.url) then
+			return reject(LOCAL_ONLY)
 		end
 		local cmd
 		if h.cha.is_dir then
-			if is_remote(h) then
-				cmd = string.format(
-					[[SPLIT=right tmux-run ssh %s -t "cd %s && \$SHELL -l"]],
-					h.url.spec.domain,
-					ya.quote(tostring(h.url.path))
-				)
-			else
-				cmd = "SPLIT=right tmux-run cd %h"
-			end
+			cmd = "SPLIT=right tmux-run cd %h"
 		elseif is_editable(h) then
 			if os.getenv("NVIM") then
 				cmd = "nvr -cc quit -cc vsplit %h"
@@ -265,10 +313,7 @@ M.smart = function(action)
 		local cwd = cx.active.current.cwd
 		local cmd
 		if is_remote(cwd) then
-			cmd = ([[ssh %s -t "cd %s && \$SHELL -l"]]):format(cwd.spec.domain, ya.quote(tostring(cwd.path)))
-			if os.getenv("TMUX") then
-				cmd = "tmux-run " .. cmd
-			end
+			return remote_shell(cwd)
 		else
 			cmd = 'cd "$(pwd)"'
 			if os.getenv("TMUX") then
@@ -328,6 +373,8 @@ end
 M.git = function(action)
 	if #cx.active.selected == 0 and not cx.active.current.hovered then
 		return
+	elseif is_remote(cx.active.current.cwd) then
+		return reject(LOCAL_ONLY)
 	end
 	local map = {
 		add = "git add %s",
