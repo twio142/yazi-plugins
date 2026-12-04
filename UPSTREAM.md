@@ -6,7 +6,6 @@ Plugins in this repo that are forked from [yazi-rs/plugins](https://github.com/y
 | --------------------------------------------------------------- | ------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------ |
 | [`git.yazi`](git.yazi)                                          | [`git.yazi`](https://github.com/yazi-rs/plugins/tree/main/git.yazi)                   | [`f703392`](https://github.com/yazi-rs/plugins/commit/f703392) (2026-09-18)                                  |
 | [`toggle-pane.yazi`](toggle-pane.yazi)                          | [`toggle-pane.yazi`](https://github.com/yazi-rs/plugins/tree/main/toggle-pane.yazi)   | [`6af9bf2`](https://github.com/yazi-rs/plugins/commit/6af9bf2) (2026-08-18)                                  |
-| [`smart-filter.yazi`](smart-filter.yazi)                        | [`smart-filter.yazi`](https://github.com/yazi-rs/plugins/tree/main/smart-filter.yazi) | [`5d461d8`](https://github.com/yazi-rs/plugins/commit/5d461d8) (2026-07-04)                                  |
 | [`vcs-files.yazi`](vcs-files.yazi)                              | [`vcs-files.yazi`](https://github.com/yazi-rs/plugins/tree/main/vcs-files.yazi)       | [`f703392`](https://github.com/yazi-rs/plugins/commit/f703392) (2026-09-18)                                  |
 
 To check for upstream changes since the base: `gh api "repos/yazi-rs/plugins/commits?path=<plugin>.yazi&since=<base date>"`.
@@ -23,13 +22,6 @@ To check for upstream changes since the base: `gh api "repos/yazi-rs/plugins/com
 `main.lua` and `README.md` are upstream's, with one change:
 
 - **`ratio-A,B,C` action**: toggles a custom ratio, e.g. `ratio-1,4,0`. Running it again with the same ratio restores the original one.
-
-## smart-filter.yazi
-
-`main.lua` and `README.md` are upstream's, with two changes:
-
-- **<kbd>Enter</kbd> reveals the hovered file** and keeps the filter, instead of clearing it and entering the directory or opening the file.
-- **The prompt opens next to the hovered file** (`pos = { "hovered", w = 50, x = 13, y = 1 }`) instead of at the top center.
 
 ## vcs-files.yazi
 
