@@ -352,6 +352,7 @@ M.add = function(state)
 		return
 	end
 	local value, event = ya.input({
+		name = "create-file",
 		title = "Create:",
 		pos = { "hovered", w = 50, x = 13, y = 1 },
 	})
