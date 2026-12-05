@@ -395,10 +395,11 @@ function M.shell()
 		title = title .. " (" .. target.domain .. ")"
 	end
 	local value, event = ya.input({
+		name = "shell",
 		realtime = false,
 		title = title .. ":",
 		pos = { "top-center", w = 50, x = 0, y = 2 },
-		history = "yazi-oil",
+		history = "yazi-shell",
 	})
 	if event == 1 then
 		if #state.selected == 0 and state.hovered then
@@ -449,10 +450,11 @@ function M.shell_block()
 		return
 	end
 	local value, event = ya.input({
+		name = "shell",
 		realtime = false,
 		title = "Shell: 󰞌",
 		pos = { "top-center", w = 50, x = 0, y = 2 },
-		history = "yazi-oil",
+		history = "yazi-shell",
 	})
 	if event == 1 then
 		local script = "/tmp/yazi_shell.sh"
