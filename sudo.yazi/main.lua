@@ -29,6 +29,7 @@ local get_state = ya.sync(function()
 		cwd = tostring(cx.active.current.cwd),
 		hovered = h and tostring(h.url) or nil,
 		hovered_name = h and h.url.name or nil,
+		hovered_is_dir = h and h.cha.is_dir or false,
 		hovered_parent = h and tostring(h.url.parent) or nil,
 		selected = selected,
 	}
@@ -182,6 +183,7 @@ function M.rename()
 		return
 	end
 	local new_name, event = ya.input({
+		name = state.hovered_is_dir and "rename-dir" or "rename-file",
 		title = "Rename:",
 		value = state.hovered_name,
 		pos = { "hovered", w = 50, x = 13, y = 1 },
@@ -202,9 +204,11 @@ end
 function M.shell()
 	local state = get_state()
 	local value, event = ya.input({
+		name = "shell",
 		realtime = false,
 		title = "Sudo Shell:",
 		pos = { "top-center", w = 50, x = 0, y = 2 },
+		history = "yazi-sudo",
 	})
 	if event ~= 1 then
 		return
