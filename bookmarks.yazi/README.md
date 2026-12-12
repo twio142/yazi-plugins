@@ -32,6 +32,16 @@ run = "plugin bookmarks -- save"
 desc = "Save current position as a bookmark"
 
 [[manager.prepend_keymap]]
+on = [ "u", "." ]
+run = "plugin bookmarks -- mark ."
+desc = "Bookmark the hovered item under the . key, replacing any existing one"
+
+[[manager.prepend_keymap]]
+on = [ "u", "1" ]
+run = "plugin bookmarks -- mark 1 'my message'"
+desc = "Bookmark the hovered item under the 1 key, replacing any existing one"
+
+[[manager.prepend_keymap]]
 on = [ "u", "g" ]
 run = "plugin bookmarks -- jump"
 desc = "Jump to a bookmark"

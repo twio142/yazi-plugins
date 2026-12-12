@@ -86,7 +86,7 @@ local save_bookmark = ya.sync(function(state, message, key)
     end
     -- if input message is empty, set message to file url
     if message == "" then
-        message = under_cursor_file.url
+        message = tostring(under_cursor_file.url)
     end
     state.bookmarks[#state.bookmarks + 1] = {
         on = key,
@@ -101,6 +101,14 @@ local save_bookmark = ya.sync(function(state, message, key)
         level = "info",
     }
     save_to_file(SERIALIZE_PATH)
+end)
+
+local remove_key = ya.sync(function(state, key)
+    for i = #state.bookmarks, 1, -1 do
+        if state.bookmarks[i].on == key then
+            table.remove(state.bookmarks, i)
+        end
+    end
 end)
 
 local all_bookmarks = ya.sync(function(state) return state.bookmarks or {} end)
@@ -245,6 +253,19 @@ return {
                 end
                 save_bookmark(value, key)
             end
+            return
+        end
+
+        if action == "mark" then
+            -- any single printable, non-space ASCII character
+            local key = args[2] or "'"
+            if not tostring(key):match("^[!-~]$") then
+                keyset_notify("mark fail, key must be one printable character")
+                return
+            end
+            key = tostring(key)
+            remove_key(key)
+            save_bookmark(args[3] and tostring(args[3]) or "", key)
             return
         end
 
