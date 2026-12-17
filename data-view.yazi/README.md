@@ -26,7 +26,7 @@ prepend_previewers = [
 
 - CSV and TSV files are converted to a JSON array of objects, with the delimiter inferred as above. Values that are valid JSON numbers become numbers.
 - Property lists are converted with `plutil`, to JSON when possible and to XML otherwise.
-- Any other file is opened in `fx` as is. `fx` reads JSON, and picks YAML (`.yaml`, `.yml`), TOML (`.toml`) and XML (`.xml`) by file extension.
+- Any other file is opened in `fx` as is. `fx` reads JSON, and picks YAML (`.yaml`, `.yml`), TOML (`.toml`), EDN (`.edn`), MAML (`.maml`), XML (`.xml`, `.svg`) and HTML (`.html`, `.htm`) by file extension. For a file with any other extension, the plugin picks the format from its MIME type instead, when the hovered file is opened.
 
 Use it as an opener:
 

@@ -9,6 +9,20 @@ local PEEK_BYTES = 4 * 1024 * 1024
 -- Candidate delimiters, in order of preference on a tie
 local DELIMITERS = { ",", ";", "|", "\t" }
 local PALETTE = { "red", "green", "yellow", "blue", "magenta", "cyan" }
+-- Extensions `fx` recognizes by itself (`internal/format/format.go` in fx 40); anything else it reads as JSON
+local FX_EXTS = {
+	json = true, yaml = true, yml = true, toml = true, edn = true, maml = true,
+	xml = true, svg = true, html = true, htm = true,
+}
+-- The `fx` flag for a file with another extension, by a substring of its MIME subtype, in order
+local FX_MIME_FLAGS = {
+	{ "yaml", "--yaml" },
+	{ "toml", "--toml" },
+	{ "edn", "--edn" },
+	{ "maml", "--maml" },
+	{ "xml", "--xml" },
+	{ "html", "--html" },
+}
 
 local function text_width(s)
 	if not s:find("[\128-\255]") then
@@ -317,6 +331,15 @@ local function prepare(path, mime, tmp)
 		return { tmp }
 	end
 
+	-- `fx` picks the format by extension and reads anything else as JSON, so go by the MIME type then
+	if not FX_EXTS[ext] and mime then
+		local sub = mime:match("/(.+)$") or ""
+		for _, f in ipairs(FX_MIME_FLAGS) do
+			if sub:find(f[1], 1, true) then
+				return { f[2], path }
+			end
+		end
+	end
 	return { path }
 end
 
