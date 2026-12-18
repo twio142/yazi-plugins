@@ -151,6 +151,9 @@ M.put = function(state)
 	-- Restoring from the stash moves local trash items with `fs.rename`/`mv`, which can't target a
 	-- remote directory.
 	if #state.yanked > 0 or is_remote(state.cwd) then
+		if state.hovered_is_dir then -- stay in line with `put`'s behavior
+			ya.emit("enter", {})
+		end
 		ya.emit("paste", {})
 		ya.emit("unyank", {})
 		return
@@ -158,8 +161,6 @@ M.put = function(state)
 
 	local items = stash()
 	if #items == 0 then
-		ya.emit("paste", {})
-		ya.emit("unyank", {})
 		return
 	end
 
